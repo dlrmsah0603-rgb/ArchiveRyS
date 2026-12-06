@@ -2941,3 +2941,71 @@ fn sh_get_known_folder_path(guid: Guid) -> Option<PathBuf> {
         Some(path)
     }
 }
+
+// Channel watch: lightweight live-tab probing and standalone live recording.
+// These commands are independent of the serial download queue so that several
+// live streams can be recorded at the same time.
+impl ToolPaths {
+    pub(crate) fn prepare_channel_watch_probe_command(
+        &self,
+        url: &str,
+        use_cookies: bool,
+        flat: bool,
+    ) -> Result<Command, String> {
+        let tool_path = self.validate_yt_dlp_available()?;
+        let mut command = Command::new(&tool_path);
+        configure_background_command(&mut command);
+        self.apply_common_yt_dlp_args(&mut command)?;
+        self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
+        self.apply_youtube_extractor_args(&mut command);
+        if flat {
+            command.args(["--flat-playlist", "--playlist-end", "15"]);
+        } else {
+            command.arg("--no-playlist");
+        }
+        command
+            .args(["--dump-json", "--no-warnings", "--ignore-errors", "--skip-download"])
+            .arg(url)
+            .env("PYTHONIOENCODING", "utf-8")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .stdin(Stdio::null());
+        Ok(command)
+    }
+
+    pub(crate) fn prepare_channel_watch_record_command(
+        &self,
+        url: &str,
+        use_cookies: bool,
+        format_selector: &str,
+        live_from_start: bool,
+        output_dir: &Path,
+    ) -> Result<Command, String> {
+        let tool_path = self.validate_yt_dlp_available()?;
+        let mut command = Command::new(&tool_path);
+        configure_background_command(&mut command);
+        self.apply_common_yt_dlp_args(&mut command)?;
+        self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
+        self.apply_youtube_extractor_args(&mut command);
+        command
+            .arg("--no-playlist")
+            .arg("--no-warnings")
+            .arg("--newline")
+            .args(["--retries", "10", "--fragment-retries", "infinite"])
+            .args(["-f", format_selector])
+            .args(["--merge-output-format", "mkv"])
+            .arg("-P")
+            .arg(output_dir)
+            .args(["-o", "%(channel)s/%(title)s [%(id)s].%(ext)s"]);
+        if live_from_start {
+            command.arg("--live-from-start");
+        }
+        command
+            .arg(url)
+            .env("PYTHONIOENCODING", "utf-8")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .stdin(Stdio::null());
+        Ok(command)
+    }
+}

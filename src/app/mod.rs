@@ -1,4 +1,6 @@
 pub(crate) mod app_icon;
+pub(crate) mod channel_watch;
+mod tray;
 mod app_mode;
 mod batch_add_worker;
 mod compatibility_profiles;
@@ -71,6 +73,8 @@ pub struct NgDlpApp {
     observed_font_content_revision: u64,
     startup_focus_requested: bool,
     startup_diagnostics_first_frame_logged: bool,
+    hidden_to_tray: bool,
+    tray_exit_requested: bool,
     #[cfg(windows)]
     config_yaml_watch: Option<crate::infrastructure::yaml_store::YamlWatch>,
     #[cfg(windows)]
@@ -208,6 +212,8 @@ impl NgDlpApp {
             observed_font_content_revision: 0,
             startup_focus_requested: false,
             startup_diagnostics_first_frame_logged: false,
+            hidden_to_tray: false,
+            tray_exit_requested: false,
             #[cfg(windows)]
             config_yaml_watch,
             #[cfg(windows)]
@@ -442,6 +448,40 @@ fn mix_color(base: egui::Color32, accent: egui::Color32, amount: f32) -> egui::C
     )
 }
 
+impl NgDlpApp {
+    /// Tray icon lifecycle: while channel watching is active, closing the
+    /// window hides it to the tray instead of quitting.
+    fn handle_tray(&mut self, ctx: &egui::Context) {
+        let watching = self.state.channel_watch.needs_wakeup();
+        if watching && !tray::is_running() {
+            let korean = matches!(self.state.config.language.resolve(), Language::KoKr);
+            tray::start(ctx, app_icon::app_window_icon(egui::Theme::Dark), korean);
+        }
+        if tray::take_exit_request() {
+            self.tray_exit_requested = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        if tray::take_show_request() || (self.hidden_to_tray && !watching) {
+            self.hidden_to_tray = false;
+            tray::set_hidden(false);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if !self.tray_exit_requested
+            && watching
+            && tray::is_running()
+            && ctx.input(|input| input.viewport().close_requested())
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            self.hidden_to_tray = true;
+            tray::set_hidden(true);
+        }
+    }
+}
+
 impl eframe::App for NgDlpApp {
     fn logic(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         if !self.startup_diagnostics_first_frame_logged {
@@ -466,6 +506,8 @@ impl eframe::App for NgDlpApp {
         self.request_startup_focus(ctx);
         self.state.sync_window_state(ctx);
         self.state.poll_background_work();
+        self.state.poll_channel_watch();
+        self.handle_tray(ctx);
         self.refresh_dynamic_font_scripts();
         self.apply_fonts(ctx);
         self.state.poll_thumbnail_work(ctx);
@@ -476,6 +518,8 @@ impl eframe::App for NgDlpApp {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else if self.state.clipboard_monitor_enabled() {
             ctx.request_repaint_after(Duration::from_millis(800));
+        } else if self.state.channel_watch.needs_wakeup() {
+            ctx.request_repaint_after(Duration::from_millis(1000));
         }
     }
 

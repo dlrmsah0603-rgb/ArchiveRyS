@@ -46,6 +46,7 @@ pub(crate) mod gallery_xmp_packet;
 mod media_session;
 #[cfg(feature = "desktop")]
 mod notification;
+pub(crate) mod channel_watch_notify;
 pub(crate) mod operation_diagnostics;
 mod output_actions;
 pub(crate) mod passive_dependency_update;

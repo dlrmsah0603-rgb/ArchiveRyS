@@ -88,6 +88,7 @@ pub struct AppState {
     pub(super) active_workflows: HashMap<WorkflowRunId, ActiveWorkflow>,
     pub(super) next_queue_item_id: QueueItemId,
     pub(super) next_workflow_run_id: WorkflowRunId,
+    pub(crate) channel_watch: crate::app::channel_watch::ChannelWatchState,
 }
 
 impl AppState {
@@ -203,6 +204,7 @@ impl AppState {
             active_workflows: HashMap::new(),
             next_queue_item_id: 1,
             next_workflow_run_id: 1,
+            channel_watch: crate::app::channel_watch::ChannelWatchState::load(),
         };
 
         // Inspect and reconcile proven publications before queue restoration can
@@ -236,6 +238,14 @@ impl AppState {
     }
 }
 
+impl AppState {
+    pub fn poll_channel_watch(&mut self) {
+        let ko = matches!(self.config.language.resolve(), Language::KoKr);
+        let dir = self.config.download_dir.clone();
+        self.channel_watch.tick(&self.tool_paths, ko, &dir);
+    }
+}
+
 impl Drop for AppState {
     fn drop(&mut self) {
         self.flush_queue_persistence_before_exit();
@@ -245,6 +255,8 @@ impl Drop for AppState {
 
 impl AppState {
     fn force_stop_owned_external_tools(&mut self) {
+        self.channel_watch.shutdown();
+        crate::app::tray::shutdown();
         if let Some(cancel_requested) = self.batch_add_cancel_requested.take() {
             cancel_requested.store(true, Ordering::Relaxed);
         }
