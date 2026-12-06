@@ -8,6 +8,7 @@ pub enum AppTab {
     Options,
     About,
     Log,
+    ChannelWatch,
 }
 
 #[derive(Clone, Debug)]

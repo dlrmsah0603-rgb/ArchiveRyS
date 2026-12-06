@@ -289,6 +289,7 @@ fn render_escape_menu(ui: &mut Ui, state: &mut AppState, titlebar_rect: Rect, en
 
             if !state.should_show_prepare_tab() {
                 titlebar_menu_item(ui, state, AppTab::Advance, UiText::TAB_ADVANCE);
+                titlebar_channel_watch_item(ui, state);
             }
             titlebar_menu_item(ui, state, AppTab::Options, UiText::TAB_OPTIONS);
             titlebar_menu_item(ui, state, AppTab::About, UiText::TAB_ABOUT);
@@ -298,8 +299,35 @@ fn render_escape_menu(ui: &mut Ui, state: &mut AppState, titlebar_rect: Rect, en
         });
 }
 
+fn channel_watch_label(state: &AppState) -> &'static str {
+    if matches!(state.config.language.resolve(), crate::i18n::Language::KoKr) {
+        "채널 감시"
+    } else {
+        "Channel Watch"
+    }
+}
+
+fn titlebar_channel_watch_item(ui: &mut Ui, state: &mut AppState) {
+    let item_width = escape_menu_item_width(ui);
+    let response = ui.add(
+        egui::Button::selectable(
+            state.active_tab == AppTab::ChannelWatch,
+            channel_watch_label(state),
+        )
+        .wrap_mode(TextWrapMode::Extend)
+        .min_size(egui::vec2(item_width, ui.spacing().interact_size.y)),
+    );
+    if response.clicked() {
+        state.active_tab = AppTab::ChannelWatch;
+        ui.close();
+    }
+}
+
 fn escape_menu_width(ui: &Ui, state: &AppState) -> f32 {
     let mut labels: Vec<&'static str> = Vec::new();
+    if !state.should_show_prepare_tab() {
+        labels.push(channel_watch_label(state));
+    }
 
     if !state.should_show_prepare_tab() {
         labels.extend(

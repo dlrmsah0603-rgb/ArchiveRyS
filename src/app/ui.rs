@@ -8,6 +8,7 @@ mod titlebar;
 
 // Generic views and reusable page widgets.
 mod about_tab;
+mod channel_watch_tab;
 mod about_tab_controls;
 mod about_tab_template;
 mod about_tool_version;
@@ -239,11 +240,14 @@ pub fn render_app(root_ui: &mut Ui, state: &mut AppState, render_resources: &UiR
                         }
                     } else {
                         match state.active_tab {
-                            AppTab::Prepare => {
+                            AppTab::Prepare | AppTab::Main => {
+                                channel_watch_tab::render_recordings_strip(ui, state);
                                 main_tab::render_main_tab(ui, state, render_resources)
                             }
-                            AppTab::Main => main_tab::render_main_tab(ui, state, render_resources),
                             AppTab::Advance => advance_tab::render_advance_tab(ui, state),
+                            AppTab::ChannelWatch => {
+                                channel_watch_tab::render_channel_watch_tab(ui, state)
+                            }
                             AppTab::Options => options_tab::render_options_tab(ui, state),
                             AppTab::About => about_tab::render_about_tab(ui, state),
                             AppTab::Log => {
